@@ -1,0 +1,40 @@
+name: Validate release without deploying
+run-name: Test ${{ inputs.tag }} from ${{ github.ref_name }}
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: true
+        type: string
+        description: Existing release tag
+permissions:
+  contents: read
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    environment: release-test
+    timeout-minutes: 2
+    steps:
+      - name: Resolve tag and verify current stage merge
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$TAG" =~ ^fw-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          api="repos/$GITHUB_REPOSITORY/commits"
+          target=$(gh api "$api/refs/tags/$TAG" --jq .sha)
+          main=$(gh api "$api/refs/heads/main")
+          stage=$(gh api "$api/refs/heads/stage")
+          echo "Tag target $target, workflow commit $GITHUB_SHA"
+          if [[ "$target" != "$GITHUB_SHA" ]] || ! jq -e --arg sha "$target" '.sha == $sha' <<<"$main"; then
+            echo "::error::Tag must point to current main"
+            exit 1
+          fi
+          jq -e --argjson stage "$stage" '
+            (.parents | length) == 2 and .parents[1].sha == $stage.sha and
+            .commit.tree.sha == $stage.commit.tree.sha' <<<"$main"
+      - name: Simulate release
+        run: echo "Validated $GITHUB_SHA. No deployment performed."
