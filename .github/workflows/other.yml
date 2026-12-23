@@ -1,0 +1,12 @@
+name: Independent feature check
+on:
+  push:
+    branches: [feature/same-name]
+permissions: {}
+jobs:
+  example:
+    name: release-ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo 'Independent test job'
